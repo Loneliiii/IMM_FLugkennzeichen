@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aviation Decoder - LFZ Quiz</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600;800&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            background-image: radial-gradient(circle at 2px 2px, #1e293b 1px, transparent 0);
+            background-size: 40px 40px;
+        }
+
+        .mono { font-family: 'JetBrains+Mono', monospace; }
+
+        .plane-card {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .btn-option {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .btn-option:hover:not(:disabled) {
+            transform: translateX(5px);
+            background-color: #334155;
+        }
+
+        .correct { background-color: #16a34a !important; border-color: #22c55e !important; }
+        .wrong { background-color: #dc2626 !important; border-color: #ef4444 !important; }
+        
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .animate-slide { animation: slideIn 0.4s ease-out forwards; }
+        
+        /* Custom Scrollbar für den Dex */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="game-container" class="w-full max-w-3xl">
+        <!-- Start Screen -->
+        <div id="start-screen" class="text-center plane-card p-8 rounded-3xl shadow-2xl animate-slide">
+            <div class="mb-6 text-6xl">✈️</div>
+            <h1 class="text-4xl font-extrabold mb-4 bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-cyan-300">
+                Aviation Decoder
+            </h1>
+            <p class="text-slate-400 mb-8">Meistere die internationalen Luftfahrzeug-Kennungen.</p>
+            
+            <div class="flex flex-col gap-4 max-w-xs mx-auto">
+                <button onclick="startGame()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 px-8 rounded-2xl transition-all shadow-lg shadow-blue-900/20 active:scale-95">
+                    ▶ Quiz starten
+                </button>
+                <button onclick="showDex()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-4 px-8 rounded-2xl transition-all active:scale-95 flex justify-center items-center gap-2">
+                    📖 LFZ-Dex ansehen <span id="dex-counter-mini" class="bg-slate-800 px-2 py-1 rounded text-xs text-blue-400 mono"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- LFZ Dex Screen -->
+        <div id="dex-screen" class="hidden animate-slide">
+            <div class="plane-card p-6 rounded-3xl shadow-2xl h-[80vh] flex flex-col">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-green-400 to-blue-400">LFZ-Dex Datenbank</h2>
+                    <button onclick="hideDex()" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-xl transition-all font-bold">
+                        Zurück
+                    </button>
+                </div>
+                
+                <div class="bg-slate-800 p-4 rounded-xl mb-4 border border-slate-700 flex justify-between items-center">
+                    <span class="text-slate-400 font-semibold">Gesammelte Kennungen:</span>
+                    <span id="dex-progress" class="mono font-bold text-xl text-green-400">0/0</span>
+                </div>
+
+                <div id="dex-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 overflow-y-auto pr-2 pb-4 flex-grow">
+                    <!-- Dex Einträge werden per JS geladen -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Quiz Screen -->
+        <div id="quiz-screen" class="hidden animate-slide">
+            <div class="flex justify-between items-center mb-6">
+                <div class="bg-slate-800 px-4 py-2 rounded-lg border border-slate-700">
+                    <span class="text-slate-400 text-sm">Frage:</span>
+                    <span id="progress-text" class="mono font-bold text-blue-400">1/15</span>
+                </div>
+                <div class="bg-slate-800 px-4 py-2 rounded-lg border border-slate-700">
+                    <span class="text-slate-400 text-sm">Score:</span>
+                    <span id="score-text" class="mono font-bold text-green-400">0</span>
+                </div>
+            </div>
+
+            <div class="plane-card p-8 rounded-3xl shadow-2xl mb-6 relative overflow-hidden">
+                <div id="new-catch-badge" class="absolute top-4 right-4 bg-yellow-500 text-yellow-900 text-xs font-black uppercase px-3 py-1 rounded-full shadow-lg hidden transform rotate-12">
+                    Neu im Dex!
+                </div>
+                <h2 class="text-sm uppercase tracking-widest text-slate-500 mb-2 font-bold">Land / Region</h2>
+                <div id="country-display" class="text-3xl font-bold mb-8 text-white">Deutschland</div>
+
+                <div id="options-grid" class="grid gap-3">
+                    <!-- Buttons per JS -->
+                </div>
+            </div>
+
+            <div id="feedback" class="hidden text-center p-4 rounded-2xl mb-4 font-bold transition-all"></div>
+
+            <button id="next-btn" onclick="nextQuestion()" class="hidden w-full bg-slate-100 text-slate-900 font-bold py-4 rounded-2xl hover:bg-white transition-all active:scale-95">
+                Nächste Frage ➔
+            </button>
+        </div>
+
+        <!-- Result Screen -->
+        <div id="result-screen" class="hidden text-center plane-card p-10 rounded-3xl shadow-2xl animate-slide">
+            <h2 class="text-3xl font-bold mb-2">Landung erfolgreich!</h2>
+            <p class="text-slate-400 mb-6">Deine Auswertung:</p>
+            <div class="text-6xl font-black text-blue-400 mb-2" id="final-score">0 / 15</div>
+            <p id="new-unlocks-text" class="text-green-400 font-bold mb-8 h-6"></p>
+            
+            <div class="flex justify-center gap-4">
+                <button onclick="location.reload()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 px-8 rounded-2xl transition-all shadow-lg shadow-blue-900/20 active:scale-95">
+                    Nochmal spielen
+                </button>
+                <button onclick="showDexFromResult()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-4 px-8 rounded-2xl transition-all active:scale-95">
+                    📖 LFZ-Dex
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const rawData = `Afghanistan YA
+Albania ZA
+Algeria 7T
+American Samoa N
+Andorra C3
+Angola D2
+Anguilla VP-LA
+Antigua V2
+Argentina LV / LQ
+Armenia EK
+Aruba P4
+Australia VH
+Austria OE
+Azerbaijan 4K
+Bahamas C6
+Bahrain A9C
+Bangladesh S2
+Barbados 8P
+Barbuda V2
+Belarus EW
+Belgium OO
+Belize V3
+Benin TY
+Bermuda VR-B
+Bhutan A5
+Bolivia CP
+Bosnia-Hercegovia T9
+Botswana A2
+Brazil PP / PR / PT / PU
+British Virgin Islands VP-LV
+Brunei V8
+Bulgaria LZ
+Burkina Faso XT
+Burma / Myanmar XY
+Burundi 9U
+Cambodia XU
+Cameroon TJ
+Canada C / CF
+Cape Verde Islands D4
+Caroline Islands N
+Cayman Islands VR-C
+Central African Republic TL
+Chad TT
+Chile CC
+China (People's Republic) B
+China / Taiwan (RoC) B
+Colombia HK
+Comoros Islands D6
+Congo (formerly Zaire) 9Q
+Congo Brazzaville TN
+Costa Rica TI
+Croatia 9A
+Cuba CU
+Cyprus 5B
+Czechia OK
+Denmark OY
+Djibouti J2
+Dominica J7
+Dominican Republic HI
+Ecuador HC
+Egypt SU
+Eire EI
+El Salvador YS
+Equatorial Guinea 3C
+Eritrea E3
+Estonia ES
+Ethiopia ET
+Falkland Islands VP-F
+Fiji DQ
+Finland OH
+France F
+Gabon TR
+Gambia C5
+Georgia 4L
+Germany D
+Ghana 9G
+Gibraltar VR-G
+Great Britain G
+Greece SX
+Grenada J3
+Grenadines & St. Vincent J8
+Guadeloupe F
+Guam N
+Guatemala TG
+Guinea 3X
+Guinea Bissau J5
+Guinea / Equatorial 3C
+Guyana 8R
+Guyane F
+Haiti HH
+Honduras HR
+Hong Kong VR-H
+Hungary HA
+Iceland TF
+India VT
+Indonesia PK
+Iran EP
+Iraq YI
+Ireland EI / EJ
+Israel 4X
+Italy I
+Ivory Coast TU
+Jamaica 6Y
+Japan JA
+Jordan JY
+Kampuchea XU
+Kazachstan UN
+Kenya 5Y
+Kiribati T3
+Korea (North) P
+Korea (South) HL
+Kuwait 9K
+Kyrgyzstan EX
+Laos RDPL
+Latvia YL
+Lebanon OD
+Lesotho 7P
+Liberia EL
+Libya 5A
+Liechtenstein HB
+Lithuania LY
+Luxembourg LX
+Macedonia Z3
+Madagaskar 5R
+Malawi 7Q
+Malaysia 9M
+Mali TZ
+Maldives 8Q
+Malta 9H
+Mariana Islands N
+Marshall Islands V7
+Martinique F
+Mauritania 5T
+Mauritius 3B
+Mexico XA / XB / XC
+Micronesia V6
+Moldova ER
+Monaco 3A
+Mongolia MT
+Montserrat VP-LM
+Morocco CN
+Mozambique C9
+Myanmar XY
+Namibia V5
+Nauru C2
+Nepal 9N
+Netherlands PH
+Netherlands Antilles PJ
+New Caledonia F
+New Zealand ZK / ZL / ZM
+Nicaragua YN
+Niger 5U
+Nigeria 5N
+Norway LN
+Oman A4O
+Pakistan AP
+Palau -
+Panama HP
+Papua New Guinea P2
+Paraguay ZP
+Peru OB
+Philippines RP
+Poland SP
+Polynesia F
+Portugal CS / CR
+Puerto Rico N
+Qatar A7
+Reunion F
+Romania YR
+Russia RA
+Rwanda 9XR
+Saint-Barthelemy F
+St. Kitts-Nevis V4
+St. Lucia J6
+St. Pierre & Miquelon F
+St. Vincent & Grenadines J8
+Salvador El YS
+Samoa Western 5W
+San Marino T7
+Sao Tome S9
+Saudi Arabia HZ
+Senegal 6V / 6W
+Seychelles S7
+Sierra Leone 9L
+Singapore 9V
+Slovakia OM
+Slovenia S5
+Solomon Islands H4
+Somalia 6O
+South Africa ZS / ZT / ZU
+Spain EC
+Sri Lanka 4R
+Sudan ST
+Surinam PZ
+Swaziland 3D
+Sweden SE
+Switzerland HB
+Syria YK
+Taiwan (RoC) B
+Tajikistan EY
+Tanzania 5H
+Thailand HS
+The Vatican HV
+Togo 5V
+Tonga A3
+Transkei ZS
+Trinidad & Tobago 9Y
+Tunisia TS
+Turkey TC
+Turkmenistan EZ
+Turks & Caicos Islands VQ-T
+Tuvalu T2
+Uganda 5X
+Ukraine UR
+United Arab Emirates A6
+United Kingdom G
+Uruguay CX
+United States of America N
+US Virgin Islands N
+Uzbekistan UK
+Vanuatu YJ
+Vatican HV
+Venda ZS
+Venezuela YV
+Vietnam VN
+Virgin Islands (British) VP-LV
+Virgin Islands (US) N
+Western Samoa 5W
+Yemen 7O
+Yugoslavia YU
+Zambia 9J
+Zimbabwe Z`;
+
+        let aircraftData = [];
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let quizPool = [];
+        let newlyUnlocked = 0;
+        const TOTAL_QUESTIONS = 15;
+
+        // Lade Dex aus LocalStorage
+        let unlockedDex = JSON.parse(localStorage.getItem('lfzDex')) || [];
+
+        function parseData() {
+            if(aircraftData.length > 0) return; // Nur einmal parsen
+            const lines = rawData.split('\n');
+            lines.forEach(line => {
+                if (!line.trim()) return;
+                const match = line.match(/(.+)\s([A-Z0-9\/\s\-]+)$/);
+                if (match) {
+                    aircraftData.push({
+                        country: match[1].trim(),
+                        code: match[2].trim()
+                    });
+                }
+            });
+            // Alphabetisch sortieren für den Dex
+            aircraftData.sort((a, b) => a.country.localeCompare(b.country));
+            updateMiniCounter();
+        }
+
+        function updateMiniCounter() {
+            document.getElementById('dex-counter-mini').innerText = `${unlockedDex.length}/${aircraftData.length}`;
+        }
+
+        // Init beim Laden
+        parseData();
+
+        /* --- Dex Logik --- */
+        function showDex() {
+            document.getElementById('start-screen').classList.add('hidden');
+            renderDex();
+            document.getElementById('dex-screen').classList.remove('hidden');
+        }
+
+        function showDexFromResult() {
+            document.getElementById('result-screen').classList.add('hidden');
+            renderDex();
+            document.getElementById('dex-screen').classList.remove('hidden');
+        }
+
+        function hideDex() {
+            document.getElementById('dex-screen').classList.add('hidden');
+            // Wenn Score > 0 bedeutet das wir waren im Result Screen
+            if(currentQuestionIndex >= TOTAL_QUESTIONS) {
+                document.getElementById('result-screen').classList.remove('hidden');
+            } else {
+                document.getElementById('start-screen').classList.remove('hidden');
+                updateMiniCounter();
+            }
+        }
+
+        function renderDex() {
+            const grid = document.getElementById('dex-grid');
+            grid.innerHTML = '';
+            
+            document.getElementById('dex-progress').innerText = `${unlockedDex.length} / ${aircraftData.length}`;
+
+            aircraftData.forEach(item => {
+                const isUnlocked = unlockedDex.includes(item.country);
+                const card = document.createElement('div');
+                
+                if (isUnlocked) {
+                    card.className = 'bg-slate-800 border border-green-500/50 p-4 rounded-xl flex flex-col justify-between';
+                    card.innerHTML = `
+                        <span class="text-sm text-slate-300 mb-1 truncate" title="${item.country}">${item.country}</span>
+                        <span class="mono font-bold text-green-400 text-lg">${item.code}</span>
+                    `;
+                } else {
+                    card.className = 'bg-slate-800/50 border border-slate-700/50 p-4 rounded-xl flex flex-col justify-between opacity-60 grayscale';
+                    card.innerHTML = `
+                        <span class="text-sm text-slate-500 mb-1 truncate" title="${item.country}">${item.country}</span>
+                        <span class="mono font-bold text-slate-600 text-lg tracking-widest">???</span>
+                    `;
+                }
+                grid.appendChild(card);
+            });
+        }
+
+        /* --- Quiz Logik --- */
+        function startGame() {
+            currentQuestionIndex = 0;
+            score = 0;
+            newlyUnlocked = 0;
+            
+            quizPool = [...aircraftData].sort(() => 0.5 - Math.random()).slice(0, TOTAL_QUESTIONS);
+            
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+            showQuestion();
+        }
+
+        function showQuestion() {
+            const question = quizPool[currentQuestionIndex];
+            const feedback = document.getElementById('feedback');
+            const nextBtn = document.getElementById('next-btn');
+            const catchBadge = document.getElementById('new-catch-badge');
+            
+            feedback.classList.add('hidden');
+            nextBtn.classList.add('hidden');
+            catchBadge.classList.add('hidden');
+            
+            document.getElementById('country-display').innerText = question.country;
+            document.getElementById('progress-text').innerText = `${currentQuestionIndex + 1} / ${TOTAL_QUESTIONS}`;
+            
+            let options = [question.code];
+            while (options.length < 4) {
+                let randomEntry = aircraftData[Math.floor(Math.random() * aircraftData.length)];
+                if (!options.includes(randomEntry.code)) {
+                    options.push(randomEntry.code);
+                }
+            }
+            options.sort(() => 0.5 - Math.random());
+
+            const grid = document.getElementById('options-grid');
+            grid.innerHTML = '';
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-option w-full p-4 rounded-xl border border-slate-700 bg-slate-800 text-left mono font-bold text-lg text-slate-200';
+                btn.innerText = opt;
+                btn.onclick = () => checkAnswer(btn, opt, question.code, question.country);
+                grid.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(selectedBtn, selectedCode, correctCode, countryName) {
+            const buttons = document.querySelectorAll('.btn-option');
+            buttons.forEach(btn => btn.disabled = true);
+
+            const feedback = document.getElementById('feedback');
+            feedback.classList.remove('hidden');
+
+            if (selectedCode === correctCode) {
+                selectedBtn.classList.add('correct');
+                score++;
+                document.getElementById('score-text').innerText = score;
+                feedback.innerText = "Korrekt! Volle Schubkraft! 🚀";
+                feedback.className = "text-center p-4 rounded-2xl mb-4 font-bold text-green-400 bg-green-900/30 border border-green-800";
+                
+                // Dex Update
+                if (!unlockedDex.includes(countryName)) {
+                    unlockedDex.push(countryName);
+                    localStorage.setItem('lfzDex', JSON.stringify(unlockedDex));
+                    document.getElementById('new-catch-badge').classList.remove('hidden');
+                    newlyUnlocked++;
+                }
+
+            } else {
+                selectedBtn.classList.add('wrong');
+                feedback.innerHTML = `Leider falsch. Die korrekte Kennung ist <span class="mono text-white underline">${correctCode}</span>.`;
+                feedback.className = "text-center p-4 rounded-2xl mb-4 font-bold text-red-400 bg-red-900/30 border border-red-800";
+                
+                buttons.forEach(btn => {
+                    if (btn.innerText === correctCode) btn.classList.add('correct');
+                });
+            }
+
+            document.getElementById('next-btn').classList.remove('hidden');
+        }
+
+        function nextQuestion() {
+            currentQuestionIndex++;
+            if (currentQuestionIndex < TOTAL_QUESTIONS) {
+                showQuestion();
+            } else {
+                showResults();
+            }
+        }
+
+        function showResults() {
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            document.getElementById('final-score').innerText = `${score} / ${TOTAL_QUESTIONS}`;
+            
+            const unlockText = document.getElementById('new-unlocks-text');
+            if(newlyUnlocked > 0) {
+                unlockText.innerText = `+ ${newlyUnlocked} neue Kennung(en) für den Dex gesammelt! 🎉`;
+            } else {
+                unlockText.innerText = "";
+            }
+        }
+    </script>
+</body>
+</html>
